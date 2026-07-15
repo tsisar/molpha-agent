@@ -1,8 +1,13 @@
 # The agent that doesn't ask you to trust it
 
-**Problem #1 of the agent economy: you can't let agents near money while their data can't be verified.** An LLM saying "ETH is $3,245" is a claim. This demo makes it a proof.
+**Problem #1 of the agent economy: you can't let agents near money while their data can't be verified.** An LLM saying "
+ETH is $3,245" is a claim. This demo makes it a proof.
 
-One file, ~80 lines, [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk) + [molpha-mcp](https://github.com/Molpha/molpha-mcp). Ask the agent for the ETH price and it returns a **threshold-signed artifact**: independent oracle nodes fetch the price themselves, co-sign one aggregate Schnorr signature, the agent publishes it on Solana and hands you ready-made verifier arguments for EVM and Starknet.
+One file, ~80
+lines, [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk) + [molpha-mcp](https://github.com/Molpha/molpha-mcp).
+Ask the agent for the ETH price and it returns a **threshold-signed artifact**: independent oracle nodes fetch the price
+themselves, co-sign one aggregate Schnorr signature, the agent publishes it on Solana and hands you ready-made verifier
+arguments for EVM and Starknet.
 
 > The agent stops being the source of truth and becomes an adapter.
 > The source of truth is the quorum.
@@ -34,9 +39,10 @@ That's the whole demo. The agent will:
 - Node.js ≥ 20, and [Claude Code](https://claude.com/claude-code) logged in (or `ANTHROPIC_API_KEY` set).
 - [molpha-mcp](https://github.com/Molpha/molpha-mcp) cloned next to this repo and built: `npm ci && npm run build`.
 - A devnet keypair at `.wallets/agent-keypair.json` with some devnet SOL and a Molpha subscription
-  (one-time: 20 devnet USDC from https://faucet.circle.com, then `npm run provision -- subscribe --plan Basic --max-price-usdc 20000000` inside molpha-mcp).
+  (one-time: 20 devnet USDC from https://faucet.circle.com, then
+  `npm run provision -- subscribe --plan Basic --max-price-usdc 20000000` inside molpha-mcp).
 
-| Env | Default |
-|---|---|
+| Env                 | Default                            |
+|---------------------|------------------------------------|
 | `MOLPHA_MCP_SERVER` | `../molpha-mcp/dist/src/server.js` |
-| `OWNER_KEYPAIR` | `.wallets/agent-keypair.json` |
+| `OWNER_KEYPAIR`     | `.wallets/agent-keypair.json`      |
