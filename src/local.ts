@@ -34,12 +34,13 @@ import { SYSTEM_PROMPT, fullMission, readOnlyMission } from "./mission.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(here, "..");
 
-const BASE_URL = process.env.LOCAL_LLM_BASE_URL ?? "http://llm.tsisar.local/local/v1";
-const MODEL = process.env.LOCAL_LLM_MODEL ?? "Qwen3.6-35B-A3B-GGUF";
+const BASE_URL = process.env.LOCAL_LLM_BASE_URL ?? "http://localhost:11434/v1";
+const MODEL = process.env.LOCAL_LLM_MODEL ?? "qwen3:32b";
 const API_KEY = process.env.LOCAL_LLM_API_KEY ?? "local";
-// Direct Lemonade Server URL — used only for the explicit model-load call;
-// the gateway's /local/v1 route proxies chat-shaped requests only.
-const LEMONADE_URL = process.env.LEMONADE_URL ?? "http://192.168.88.83:8000/api/v1";
+// Optional: direct Lemonade Server URL (e.g. http://host:8000/api/v1) for a
+// proactive model-load poke — useful when the chat endpoint is a gateway that
+// only proxies chat-shaped requests. Leave unset for Ollama/vLLM/LM Studio.
+const LEMONADE_URL = process.env.LEMONADE_URL;
 const KEYPAIR_PATH =
   process.env.OWNER_KEYPAIR ?? resolve(projectRoot, ".wallets/agent-keypair.json");
 const MCP_SERVER_PATH =
@@ -52,10 +53,10 @@ function log(tag: string, msg: string) {
 }
 
 /**
- * macOS routes `.local` lookups to mDNS, so LAN DNS records like
- * llm.tsisar.local never resolve through the system resolver. If the base URL
- * host fails the system lookup, retry via the router DNS (LOCAL_DNS) and swap
- * the resolved IP into the URL.
+ * macOS routes `.local` lookups to mDNS, so LAN DNS records like `llm.lan.local`
+ * never resolve through the system resolver. If the base URL host fails the
+ * system lookup and LOCAL_DNS is set (your router/LAN DNS IP), retry through it
+ * and swap the resolved IP into the URL.
  */
 async function resolveBaseUrl(baseUrl: string): Promise<string> {
   const url = new URL(baseUrl);
@@ -65,7 +66,8 @@ async function resolveBaseUrl(baseUrl: string): Promise<string> {
   } catch {
     /* fall through to the LAN resolver */
   }
-  const dnsServer = process.env.LOCAL_DNS ?? "192.168.88.10";
+  const dnsServer = process.env.LOCAL_DNS;
+  if (!dnsServer) return baseUrl; // no LAN DNS configured — let the client surface the error
   const resolver = new Resolver();
   resolver.setServers([dnsServer]);
   try {
@@ -106,16 +108,18 @@ const WRITE_FILE_TOOL: OpenAI.Chat.Completions.ChatCompletionTool = {
  * So the only reliable signal is a chat call that actually succeeds — poll
  * with one, backing off, until it does.
  */
-async function ensureModelLoaded(): Promise<void> {
-  try {
-    await fetch(`${LEMONADE_URL}/load`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model_name: MODEL }),
-      signal: AbortSignal.timeout(30_000),
-    });
-  } catch {
-    log("llm", `${LEMONADE_URL}/load unreachable — relying on chat-triggered autoload instead`);
+async function ensureModelLoaded(llm: OpenAI): Promise<boolean> {
+  if (LEMONADE_URL) {
+    try {
+      await fetch(`${LEMONADE_URL}/load`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model_name: MODEL }),
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch {
+      log("llm", `${LEMONADE_URL}/load unreachable — relying on chat-triggered autoload instead`);
+    }
   }
 
   const deadline = Date.now() + 5 * 60_000;
@@ -123,24 +127,21 @@ async function ensureModelLoaded(): Promise<void> {
   while (Date.now() < deadline) {
     attempt++;
     try {
-      await fetch(`${LEMONADE_URL}/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: MODEL, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
-        signal: AbortSignal.timeout(20_000),
-      }).then(async (res) => {
-        if (!res.ok) throw new Error(`http ${res.status}`);
-        await res.json();
+      await llm.chat.completions.create({
+        model: MODEL,
+        messages: [{ role: "user", content: "ping" }],
+        max_tokens: 1,
       });
       log("llm", `${MODEL} ready after ${attempt} check(s)`);
-      return;
-    } catch {
+      return true;
+    } catch (e) {
       const wait = Math.min(2000 * attempt, 10_000);
-      log("llm", `${MODEL} still loading (check ${attempt}) — retrying in ${wait / 1000}s`);
+      log("llm", `${MODEL} not ready (check ${attempt}: ${(e as Error).message.slice(0, 80)}) — retrying in ${wait / 1000}s`);
       await new Promise((r) => setTimeout(r, wait));
     }
   }
-  log("llm", `${MODEL} did not confirm ready within 5 minutes — proceeding anyway`);
+  log("llm", `${MODEL} did not confirm ready within 5 minutes`);
+  return false;
 }
 
 /**
@@ -170,7 +171,7 @@ async function chat(
     const msg = (e as Error).message ?? "";
     if (msg.includes("Not Found") || msg.includes("404") || msg.includes("503") || msg.includes("Loading model")) {
       log("llm", "backend not ready for this model yet — waiting for it to finish loading");
-      await ensureModelLoaded();
+      await ensureModelLoaded(llm);
       const completion = await llm.chat.completions.create(body);
       return completion.choices[0].message;
     }
@@ -195,20 +196,17 @@ async function main() {
   }
   mkdirSync(OUT_DIR, { recursive: true });
 
-  // --- make sure the model is loaded, then ping with a 1-token chat ---
+  // --- wait until the model actually answers a 1-token chat ---
   const baseUrl = await resolveBaseUrl(BASE_URL);
   const llm = new OpenAI({ baseURL: baseUrl, apiKey: API_KEY, timeout: 300_000 });
-  await ensureModelLoaded();
-  try {
-    await chat(llm, [{ role: "user", content: "ping" }], undefined, 1);
-    log("llm", `endpoint ${baseUrl} is up, model ${MODEL} answers`);
-  } catch (e) {
+  if (!(await ensureModelLoaded(llm))) {
     console.error(
-      `Cannot reach the local LLM at ${baseUrl}: ${(e as Error).message}\n` +
-        "Set LOCAL_LLM_BASE_URL / LOCAL_LLM_MODEL and make sure the host is up (Lemonade: check LEMONADE_URL, model pulled).",
+      `Cannot reach the local LLM at ${baseUrl} with model ${MODEL}.\n` +
+        "Set LOCAL_LLM_BASE_URL / LOCAL_LLM_MODEL and make sure the host is up (Lemonade: set LEMONADE_URL, model pulled).",
     );
     process.exit(1);
   }
+  log("llm", `endpoint ${baseUrl} is up, model ${MODEL} answers`);
 
   // --- connect molpha-mcp over stdio ---
   const mcp = new Client({ name: "molpha-pulse-local", version: "0.1.0" });

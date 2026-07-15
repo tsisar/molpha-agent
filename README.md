@@ -56,16 +56,17 @@ Outputs land in `out/report.md` and `out/thread.md`.
 hand-rolled tool calling — a fully self-hosted stack: local model ⇄ molpha-mcp ⇄ Solana devnet, zero external AI API.
 
 ```bash
-npm run start:local -- --read-only   # defaults target the homelab LLM gateway
+npm run start:local -- --read-only                       # defaults: Ollama on localhost
+source .env.local.sh && npm run start:local -- --read-only   # or your own endpoint (untracked env file)
 ```
 
-| Var                  | Default                            | Note                                                                                                            |
-|----------------------|------------------------------------|-----------------------------------------------------------------------------------------------------------------|
-| `LOCAL_LLM_BASE_URL` | `http://llm.tsisar.local/local/v1` | LLM gateway (`local` provider → Lemonade); Ollama: `http://host:11434/v1`                                       |
-| `LOCAL_LLM_MODEL`    | `Qwen3.6-35B-A3B-GGUF`             | must support OpenAI-style tool calling                                                                          |
-| `LOCAL_LLM_API_KEY`  | `local`                            | most local servers ignore it                                                                                    |
-| `LEMONADE_URL`       | `http://192.168.88.83:8000/api/v1` | direct Lemonade URL for the explicit model-load call (Lemonade 404s on unloaded models instead of auto-loading) |
-| `LOCAL_DNS`          | `192.168.88.10`                    | LAN DNS used to resolve `.local` names when macOS mDNS hijacks them                                             |
+| Var                  | Default                     | Note                                                                                       |
+|----------------------|-----------------------------|--------------------------------------------------------------------------------------------|
+| `LOCAL_LLM_BASE_URL` | `http://localhost:11434/v1` | any OpenAI-compatible endpoint (Ollama, vLLM, LM Studio, Lemonade / an LLM gateway)        |
+| `LOCAL_LLM_MODEL`    | `qwen3:32b`                 | must support OpenAI-style tool calling                                                     |
+| `LOCAL_LLM_API_KEY`  | `local`                     | most local servers ignore it                                                               |
+| `LEMONADE_URL`       | *(unset)*                   | optional: direct Lemonade URL (`http://host:8000/api/v1`) for a proactive model-load poke  |
+| `LOCAL_DNS`          | *(unset)*                   | optional: LAN DNS IP to resolve `.local` hostnames that macOS mDNS hijacks                 |
 
 Stack quirks handled by the runner: Qwen3 thinking is disabled per-request (
 `chat_template_kwargs.enable_thinking=false` — with it on, Qwen3 returns empty content). Lemonade autoloads models on

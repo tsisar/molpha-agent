@@ -4,3 +4,4 @@ out/
 .wallets/
 .env
 /.idea/
+.env*
