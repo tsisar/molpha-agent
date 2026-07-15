@@ -24,8 +24,6 @@ import OpenAI from "openai";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
-import { Resolver } from "node:dns/promises";
-import { lookup } from "node:dns/promises";
 import { resolve, dirname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSnapshot, renderSnapshot, GATEWAY_URL, RPC_URL } from "./devnet.js";
@@ -50,34 +48,6 @@ const MAX_STEPS = 40;
 
 function log(tag: string, msg: string) {
   console.log(`\x1b[35m[${tag}]\x1b[0m ${msg}`);
-}
-
-/**
- * macOS routes `.local` lookups to mDNS, so LAN DNS records like `llm.lan.local`
- * never resolve through the system resolver. If the base URL host fails the
- * system lookup and LOCAL_DNS is set (your router/LAN DNS IP), retry through it
- * and swap the resolved IP into the URL.
- */
-async function resolveBaseUrl(baseUrl: string): Promise<string> {
-  const url = new URL(baseUrl);
-  try {
-    await lookup(url.hostname);
-    return baseUrl; // system resolver handles it
-  } catch {
-    /* fall through to the LAN resolver */
-  }
-  const dnsServer = process.env.LOCAL_DNS;
-  if (!dnsServer) return baseUrl; // no LAN DNS configured — let the client surface the error
-  const resolver = new Resolver();
-  resolver.setServers([dnsServer]);
-  try {
-    const [ip] = await resolver.resolve4(url.hostname);
-    log("dns", `${url.hostname} → ${ip} (via ${dnsServer}; macOS mDNS bypass)`);
-    url.hostname = ip;
-    return url.toString().replace(/\/$/, "");
-  } catch {
-    return baseUrl; // let the OpenAI client surface the original error
-  }
 }
 
 /** The only non-MCP tool the model gets: writing report files under out/. */
@@ -197,16 +167,15 @@ async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
 
   // --- wait until the model actually answers a 1-token chat ---
-  const baseUrl = await resolveBaseUrl(BASE_URL);
-  const llm = new OpenAI({ baseURL: baseUrl, apiKey: API_KEY, timeout: 300_000 });
+  const llm = new OpenAI({ baseURL: BASE_URL, apiKey: API_KEY, timeout: 300_000 });
   if (!(await ensureModelLoaded(llm))) {
     console.error(
-      `Cannot reach the local LLM at ${baseUrl} with model ${MODEL}.\n` +
+      `Cannot reach the local LLM at ${BASE_URL} with model ${MODEL}.\n` +
         "Set LOCAL_LLM_BASE_URL / LOCAL_LLM_MODEL and make sure the host is up (Lemonade: set LEMONADE_URL, model pulled).",
     );
     process.exit(1);
   }
-  log("llm", `endpoint ${baseUrl} is up, model ${MODEL} answers`);
+  log("llm", `endpoint ${BASE_URL} is up, model ${MODEL} answers`);
 
   // --- connect molpha-mcp over stdio ---
   const mcp = new Client({ name: "molpha-pulse-local", version: "0.1.0" });

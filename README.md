@@ -66,7 +66,6 @@ source .env.local.sh && npm run start:local -- --read-only   # or your own endpo
 | `LOCAL_LLM_MODEL`    | `qwen3:32b`                 | must support OpenAI-style tool calling                                                     |
 | `LOCAL_LLM_API_KEY`  | `local`                     | most local servers ignore it                                                               |
 | `LEMONADE_URL`       | *(unset)*                   | optional: direct Lemonade URL (`http://host:8000/api/v1`) for a proactive model-load poke  |
-| `LOCAL_DNS`          | *(unset)*                   | optional: LAN DNS IP to resolve `.local` hostnames that macOS mDNS hijacks                 |
 
 Stack quirks handled by the runner: Qwen3 thinking is disabled per-request (
 `chat_template_kwargs.enable_thinking=false` — with it on, Qwen3 returns empty content). Lemonade autoloads models on
