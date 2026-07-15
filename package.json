@@ -1,0 +1,32 @@
+{
+  "name": "molpha-pulse",
+  "version": "0.1.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "snapshot": "tsx scripts/snapshot.ts",
+    "start:local": "tsx src/local.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "Molpha Pulse — autonomous AI agent that reads, verifies and publishes oracle data via molpha-mcp",
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.209",
+    "@coral-xyz/anchor": "^0.30.1",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@molpha-oracle/sdk": "^0.4.0",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.98.4",
+    "bn.js": "^5.2.5",
+    "openai": "^6.46.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2"
+  }
+}
